@@ -93,6 +93,8 @@
   <button class="fab" id="fab"><svg class="ic"><use href="#i-plus"/></svg><span>Buat form</span></button>
   <div class="selbar" id="selbar" hidden><span id="selN">0 surat</span><button class="chip" id="selAll">Semua</button><button class="chip" id="selEdit">Ubah</button><button class="chip" id="selShare" aria-label="Bagikan PDF"><svg class="ic"><use href="#i-share"/></svg></button><button class="btn sm acc" id="selPrint"><svg class="ic"><use href="#i-print"/></svg>Cetak</button></div>
   <nav class="nav" aria-label="Menu utama">
+    <div class="nbrand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 14h44a4 4 0 0 1 4 4v9a6 6 0 0 0 0 10v9a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4v-9a6 6 0 0 0 0-10v-9a4 4 0 0 1 4-4z" fill="var(--pri)"/><path d="M24 20v24" stroke="var(--acc)" stroke-width="3" stroke-dasharray="3 3" stroke-linecap="round"/><path d="M32 26h16M32 32h16M32 38h10" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></svg><span>Pengambil<br>Setoran</span></div>
+    <button id="nNew" class="nnew"><svg class="ic"><use href="#i-plus"/></svg>Buat form</button>
     <button id="n_surat" class="on"><i><svg class="ic"><use href="#i-doc"/></svg><b class="bdg" id="bdgSurat" hidden></b></i>Surat</button>
     <button id="n_rekap"><i><svg class="ic"><use href="#i-chart"/></svg></i>Rekap</button>
     <button id="n_akun"><i><svg class="ic"><use href="#i-user"/></svg></i>Akun</button>
@@ -132,6 +134,7 @@
       <button class="btn tonal" id="addL"><svg class="ic"><use href="#i-plus"/></svg>Tambah kegiatan</button>
     </div>
     <div class="card"><h3>Tanda tangan</h3><div id="sig"></div></div>
+    <aside id="livePrev" class="live"><h3>Pratinjau langsung</h3><div class="liveWrap" id="liveWrap"><div class="paper" id="liveSheet"></div></div><p class="hint">Begini tampilan lembarnya saat dicetak (F4).</p></aside>
   </div>
 </section>
 
