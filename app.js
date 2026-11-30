@@ -471,6 +471,19 @@ function loadScript(src) {
     el.onerror = () => { delete libs[src]; rej(new Error('Pustaka PDF gagal dimuat. Perlu internet.')); }; document.head.appendChild(el);
   }));
 }
+/* jumlah halaman PDF per surat: sisa putih di bawah (margin) tidak boleh jadi halaman kosong */
+function inkEnd(cv) {   // baris terakhir yang berisi tinta (bukan putih)
+  const x = cv.getContext('2d'), w = cv.width, step = 3;
+  for (let y = cv.height - 1; y >= 0; y--) {
+    const d = x.getImageData(0, y, w, 1).data;
+    for (let i = 0; i < d.length; i += 4 * step) if (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245) return y;
+  }
+  return 0;
+}
+function pdfPages(cv, hPx) {
+  const padPx = Math.round(cv.width * 14 / 215), end = Math.min(cv.height, inkEnd(cv) + padPx);   // margin bawah 14 mm
+  return Math.max(1, Math.ceil((end - hPx * .02) / hPx));   // sisa kurang dari 2% halaman diabaikan
+}
 async function buildPdf(list, onP) {
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
@@ -484,8 +497,9 @@ async function buildPdf(list, onP) {
       const el = host.firstChild;
       await Promise.all([...el.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : 0));
       const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 }), hPx = Math.floor(cv.width * 330 / 215);
-      for (let y = 0; y < cv.height; y += hPx) {
-        const sl = document.createElement('canvas'); sl.width = cv.width; sl.height = Math.min(hPx, cv.height - y);
+      const pages = pdfPages(cv, hPx);
+      for (let p = 0; p < pages; p++) {
+        const y = p * hPx, sl = document.createElement('canvas'); sl.width = cv.width; sl.height = Math.min(hPx, cv.height - y);
         sl.getContext('2d').drawImage(cv, 0, y, cv.width, sl.height, 0, 0, cv.width, sl.height);
         if (!first) doc.addPage(); first = false;
         doc.addImage(sl.toDataURL('image/jpeg', .92), 'JPEG', 0, 0, 215, sl.height * 215 / cv.width);
