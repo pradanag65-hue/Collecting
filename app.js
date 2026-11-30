@@ -136,7 +136,7 @@ document.addEventListener('click', e => {
   t.value = c.querySelector('span').textContent; t.dispatchEvent(new Event('input', { bubbles: true })); box.hidden = true;
 });
 
-let dt; function saveDraft() { updCmp(); if (!S || !ses || S.id) return; clearTimeout(dt); dt = setTimeout(() => { if (S && ses && !S.id) ls.set(dk(), S); }, 300); }
+let dt; function saveDraft() { updCmp(); liveSoon(); if (!S || !ses || S.id) return; clearTimeout(dt); dt = setTimeout(() => { if (S && ses && !S.id) ls.set(dk(), S); }, 300); }
 
 /* ============ UI dasar ============ */
 let sbT;
@@ -566,7 +566,7 @@ function fillEditor() {
   ['nama', 'jabatan', 'tgl', 'j1', 'j2'].forEach(k => $(k).value = S[k] || '');
   const l = String(S.lokasi || '').split('\n'); [0, 1, 2].forEach(i => $('lk' + i).value = l[i] || '');
   $('edTitle').textContent = S.id ? 'Ubah surat' : 'Surat baru';
-  renderLap(); renderSig(); renderCopyBox(); updJamWarn(); renderStampSeg(); updCmp();
+  renderLap(); renderSig(); renderCopyBox(); updJamWarn(); renderStampSeg(); updCmp(); updLive();
 }
 /* foto: dikecilkan + stempel waktu dan lokasi (bisa dimatikan di tab Akun) */
 function getPos() {
@@ -761,6 +761,15 @@ function jamIssues(j1, j2) {
   if (m === 0) w.push('Jam mulai dan selesai sama.');
   else { if (b < a) w.push('Jam selesai lebih awal dari jam mulai (dihitung melewati tengah malam).'); if (m > 720) w.push('Durasi ' + dur(m) + ' lebih dari 12 jam.'); }
   return w;
+}
+/* pratinjau lembar langsung di samping form (hanya di layar PC) */
+const wide = () => matchMedia('(min-width: 960px) and (hover: hover)').matches;
+let lvT; function liveSoon() { clearTimeout(lvT); lvT = setTimeout(updLive, 200); }
+function updLive() {
+  if (!wide() || !S || cur !== 'edit' || !$('liveSheet')) return;
+  const box = $('liveSheet'), wrap = $('liveWrap'); box.innerHTML = sheetHtml(S);
+  const w = wrap.clientWidth, k = (w && box.offsetWidth) ? Math.min(1, w / box.offsetWidth) : 1;
+  box.style.transform = `scale(${k})`; wrap.style.height = Math.round(box.offsetHeight * k) + 'px';
 }
 function cmpItems() {
   const kg = S.lap.filter(l => String(l.t || '').trim());
@@ -1021,7 +1030,7 @@ function renderAkun() {
   });
   // tarik sheet bawah ke bawah untuk menutup
   const bs = $('bs'); let sy = null, sd = 0;
-  bs.addEventListener('pointerdown', e => { if (e.target.closest('.grab') || (e.target === bs && e.clientY - bs.getBoundingClientRect().top < 34)) { sy = e.clientY; sd = 0; bs.style.transition = 'none'; bs.setPointerCapture(e.pointerId); } });
+  bs.addEventListener('pointerdown', e => { if (wide()) return; if (e.target.closest('.grab') || (e.target === bs && e.clientY - bs.getBoundingClientRect().top < 34)) { sy = e.clientY; sd = 0; bs.style.transition = 'none'; bs.setPointerCapture(e.pointerId); } });
   bs.addEventListener('pointermove', e => { if (sy == null) return; sd = Math.max(0, e.clientY - sy); bs.style.transform = `translateY(${sd}px)`; });
   const end = () => {
     if (sy == null) return; sy = null; bs.style.transition = '';
@@ -1030,6 +1039,16 @@ function renderAkun() {
   };
   bs.addEventListener('pointerup', end); bs.addEventListener('pointercancel', end);
 })();
+
+/* ---- PC: tombol Buat form di menu samping + pintasan keyboard ---- */
+$('nNew').onclick = () => $('fab').click();
+window.addEventListener('resize', () => { if (cur === 'edit') updLive(); });
+document.addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey, k = String(e.key || '').toLowerCase();
+  if (k === 'escape') { if (!$('bs').hidden) closeSheet(); else if (cur === 'prev') history.back(); return; }
+  if (mod && k === 's' && cur === 'edit') { e.preventDefault(); $('saveBtn').click(); }
+  if (mod && k === 'p' && cur === 'prev') { e.preventDefault(); $('prn').click(); }
+});
 
 /* ============ mulai ============ */
 (function boot() {
