@@ -628,41 +628,32 @@ function drawStamp(x, w, h, rows) {   // rows: [{ t: teks, b: tebal, m: maks bar
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hmOf = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 /* isi stempel; nilai yang berbeda dari data asli HP ditandai "diubah manual" */
-function stampRows(v, auto, pos, full) {
-  const edit = [];
-  if (v.tgl !== auto.tgl || v.jam !== auto.jam) edit.push('waktu');
-  if (full && v.alamat !== auto.alamat) edit.push('alamat');
+function stampRows(v, auto, place, pos) {
+  const edit = v.tgl !== auto.tgl || v.jam !== auto.jam;
   return [
     { t: `${fmtTgl(v.tgl)} · ${v.jam}`, b: true, m: 2 },
-    { t: full ? v.tempat : '', b: true, m: 2 },
-    { t: full ? v.alamat : '', m: 3 },
+    { t: place.n, b: true, m: 2 },
+    { t: place.a, m: 3 },
     { t: pos ? `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}` : '' },
-    { t: edit.length ? `* ${edit.join(' & ')} diubah manual` : '', m: 2 }
+    { t: edit ? '* waktu diubah manual' : '' }
   ];
 }
-/* lembar cek watermark: pratinjau + edit tanggal, jam, tempat, alamat. Hasil null = batal */
-function stampSheet(im, auto, pos, full) {
+/* lembar cek watermark: pratinjau + edit tanggal dan jam; tempat dan alamat otomatis dari GPS. Hasil null = batal */
+function stampSheet(im, auto, place, pos, full) {
   return new Promise(res => {
-    const saran = [...new Set(locs(S && S.lokasi))];
     openSheet(`<h3>Cek watermark</h3><div class="stbody"><canvas id="stCv" class="stcv"></canvas>
       <div class="two"><div class="fld fix"><input id="stTgl" type="date" value="${auto.tgl}"><label for="stTgl">Tanggal</label></div>
       <div class="fld fix"><input id="stJam" type="time" value="${auto.jam}"><label for="stJam">Jam</label></div></div>
-      ${full ? `<div class="fld"><input id="stTmp" placeholder=" " value="${esc(auto.tempat)}" autocomplete="off"><label for="stTmp">Nama tempat (toko, kantor, patokan)</label></div>
-      ${saran.length ? `<div class="qfs">${saran.map(v => `<button type="button" class="qf" data-t="${esc(v)}"><span>${esc(v)}</span></button>`).join('')}</div>` : ''}
-      <div class="fld"><textarea id="stAl" rows="3" placeholder=" ">${esc(auto.alamat)}</textarea><label for="stAl">Alamat</label></div>` : ''}
-      <p class="hint">Perubahan tanggal, jam, atau alamat akan diberi keterangan "diubah manual" di foto.</p></div>
+      ${full && !place.a ? '<p class="hint">Alamat tidak tersedia. Aktifkan GPS dan internet, lalu ambil foto baru.</p>' : ''}
+      <p class="hint">Perubahan tanggal atau jam akan diberi keterangan "diubah manual" di foto.</p></div>
       <div class="acts end"><button class="btn txt" id="stNo">Batal</button><button class="btn" id="stOk">Pakai foto</button></div>`);
     const cv = $('stCv'), x = cv.getContext('2d'), sc = Math.min(1, 700 / Math.max(im.width, im.height));
     cv.width = im.width * sc; cv.height = im.height * sc;
-    const val = () => ({   // kolom yang dikosongkan kembali ke data asli
-      tgl: $('stTgl').value || auto.tgl, jam: $('stJam').value || auto.jam,
-      tempat: full ? $('stTmp').value.trim() : '', alamat: full ? $('stAl').value.trim() : ''
-    });
-    const draw = () => { x.drawImage(im, 0, 0, cv.width, cv.height); drawStamp(x, cv.width, cv.height, stampRows(val(), auto, pos, full)); };
+    const val = () => ({ tgl: $('stTgl').value || auto.tgl, jam: $('stJam').value || auto.jam });   // kolom kosong = data asli
+    const draw = () => { x.drawImage(im, 0, 0, cv.width, cv.height); drawStamp(x, cv.width, cv.height, stampRows(val(), auto, place, pos)); };
     draw();
     const box = cv.parentElement;
     box.oninput = draw;
-    box.onclick = e => { const q = e.target.closest('[data-t]'); if (q) { $('stTmp').value = q.dataset.t; draw(); } };
     sheetDone = () => res(null);
     $('stNo').onclick = closeSheet;
     $('stOk').onclick = () => { const out = cv.toDataURL('image/jpeg', .72); sheetDone = null; closeSheet(); res(out); };
@@ -682,7 +673,7 @@ async function compress(file, cb) {
     im.onload = async () => {
       if (stamp) {
         $('snack').classList.remove('show');
-        const out = await stampSheet(im, { tgl: isoOf(when), jam: hmOf(when), tempat: place.n, alamat: place.a }, pos, full);
+        const out = await stampSheet(im, { tgl: isoOf(when), jam: hmOf(when) }, place, pos, full);
         if (out) cb(out);
         return;
       }
