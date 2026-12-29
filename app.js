@@ -147,11 +147,12 @@ function snack(m, act, fn) {
   s.classList.add('show'); if (act) $('sbA').onclick = () => { s.classList.remove('show'); fn && fn(); };
   clearTimeout(sbT); sbT = setTimeout(() => s.classList.remove('show'), 3400);
 }
+let sheetDone = null;   // dipanggil kalau lembar ditutup tanpa memilih
 function openSheet(html) {
   $('bs').innerHTML = '<div class="grab"></div>' + html; $('bs').hidden = false; $('scrim').hidden = false;
   requestAnimationFrame(() => { $('bs').classList.add('in'); $('scrim').classList.add('in'); });
 }
-function closeSheet() { $('bs').classList.remove('in'); $('scrim').classList.remove('in'); setTimeout(() => { $('bs').hidden = true; $('scrim').hidden = true; }, 190); }
+function closeSheet() { if (sheetDone) { const f = sheetDone; sheetDone = null; f(); } $('bs').classList.remove('in'); $('scrim').classList.remove('in'); setTimeout(() => { $('bs').hidden = true; $('scrim').hidden = true; }, 190); }
 $('scrim').onclick = closeSheet;
 function confirmSheet(title, msg, ok) {
   return new Promise(res => {
@@ -584,17 +585,26 @@ $('stampSeg').addEventListener('click', e => {
   ls.set('st_stamp2', b.dataset.m); renderStampSeg();
   snack(b.dataset.m === 'off' ? 'Foto tidak diberi stempel (cocok untuk foto yang sudah ber-watermark)' : b.dataset.m === 'time' ? 'Foto diberi stempel tanggal dan jam' : 'Foto diberi stempel waktu dan alamat lengkap');
 });
-const geoCache = ls.get('st_geo', {});
-async function addrOf(lat, lon) {   // koordinat -> alamat lengkap (OpenStreetMap Nominatim)
+const geoCache = ls.get('st_geo2', {});
+/* koordinat -> { n: nama tempat, a: alamat lengkap } (OpenStreetMap Nominatim) */
+async function placeOf(lat, lon) {
   const k = lat.toFixed(4) + ',' + lon.toFixed(4); if (geoCache[k]) return geoCache[k];
   try {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=id&lat=${lat}&lon=${lon}`, { signal: ac.signal });
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=id&lat=${lat}&lon=${lon}`, { signal: ac.signal });
     clearTimeout(tm);
-    const a = String((await r.json()).display_name || '').replace(/,\s*Indonesia$/i, '').trim();
-    if (a) { geoCache[k] = a; const ks = Object.keys(geoCache); while (ks.length > 40) delete geoCache[ks.shift()]; ls.set('st_geo', geoCache); }
-    return a;
-  } catch (e) { return ''; }
+    const p = fmtPlace(await r.json());
+    if (p.a) { geoCache[k] = p; const ks = Object.keys(geoCache); while (ks.length > 40) delete geoCache[ks.shift()]; ls.set('st_geo2', geoCache); }
+    return p;
+  } catch (e) { return { n: '', a: '' }; }
+}
+function fmtPlace(j) {
+  const d = (j && j.address) || {};
+  const n = String((j && j.name) || d.amenity || d.shop || d.office || d.building || '').trim();
+  const jalan = [d.road || d.pedestrian || d.footway, d.house_number && 'No. ' + d.house_number].filter(Boolean).join(' ');
+  const parts = [jalan, d.neighbourhood || d.hamlet, d.village || d.suburb, d.city_district || d.district || d.municipality, d.city || d.town || d.county, d.state, d.postcode];
+  const a = [...new Set(parts.filter(x => x && x !== n))].join(', ') || String((j && j.display_name) || '').replace(/,\s*Indonesia$/i, '');
+  return { n: n === (d.road || '') ? '' : n, a };
 }
 function wrapLines(x, text, maxW, maxLines) {
   const lines = []; let cur = '';
@@ -606,34 +616,79 @@ function wrapLines(x, text, maxW, maxLines) {
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '…'); }
   return lines;
 }
-function drawStamp(x, w, h, head, addr) {
+function drawStamp(x, w, h, rows) {   // rows: [{ t: teks, b: tebal, m: maks baris }]
   const fs = Math.max(11, Math.round(w * 0.03)), pd = Math.round(fs * .6), lh = Math.round(fs * 1.32);
-  x.font = `600 ${fs}px Arial`;
-  const lines = [head].concat(addr ? wrapLines(x, addr, w - 2 * pd, 3) : []), bar = lines.length * lh + pd * 2 - (lh - fs);
+  const font = b => `${b ? 800 : 500} ${fs}px Arial`, lines = [];
+  rows.filter(r => r.t).forEach(r => { x.font = font(r.b); wrapLines(x, r.t, w - 2 * pd, r.m || 1).forEach(t => lines.push({ t, b: r.b })); });
+  const bar = lines.length * lh + pd * 2 - (lh - fs);
   x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, h - bar, w, bar);
   x.fillStyle = '#fff'; x.textBaseline = 'top';
-  lines.forEach((t, i) => x.fillText(t, pd, h - bar + pd + i * lh));
+  lines.forEach((l, i) => { x.font = font(l.b); x.fillText(l.t, pd, h - bar + pd + i * lh, w - 2 * pd); });
+}
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hmOf = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/* isi stempel; nilai yang berbeda dari data asli HP ditandai "diubah manual" */
+function stampRows(v, auto, pos, full) {
+  const edit = [];
+  if (v.tgl !== auto.tgl || v.jam !== auto.jam) edit.push('waktu');
+  if (full && v.alamat !== auto.alamat) edit.push('alamat');
+  return [
+    { t: `${fmtTgl(v.tgl)} · ${v.jam}`, b: true, m: 2 },
+    { t: full ? v.tempat : '', b: true, m: 2 },
+    { t: full ? v.alamat : '', m: 3 },
+    { t: pos ? `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}` : '' },
+    { t: edit.length ? `* ${edit.join(' & ')} diubah manual` : '', m: 2 }
+  ];
+}
+/* lembar cek watermark: pratinjau + edit tanggal, jam, tempat, alamat. Hasil null = batal */
+function stampSheet(im, auto, pos, full) {
+  return new Promise(res => {
+    const saran = [...new Set(locs(S && S.lokasi))];
+    openSheet(`<h3>Cek watermark</h3><div class="stbody"><canvas id="stCv" class="stcv"></canvas>
+      <div class="two"><div class="fld fix"><input id="stTgl" type="date" value="${auto.tgl}"><label for="stTgl">Tanggal</label></div>
+      <div class="fld fix"><input id="stJam" type="time" value="${auto.jam}"><label for="stJam">Jam</label></div></div>
+      ${full ? `<div class="fld"><input id="stTmp" placeholder=" " value="${esc(auto.tempat)}" autocomplete="off"><label for="stTmp">Nama tempat (toko, kantor, patokan)</label></div>
+      ${saran.length ? `<div class="qfs">${saran.map(v => `<button type="button" class="qf" data-t="${esc(v)}"><span>${esc(v)}</span></button>`).join('')}</div>` : ''}
+      <div class="fld"><textarea id="stAl" rows="3" placeholder=" ">${esc(auto.alamat)}</textarea><label for="stAl">Alamat</label></div>` : ''}
+      <p class="hint">Perubahan tanggal, jam, atau alamat akan diberi keterangan "diubah manual" di foto.</p></div>
+      <div class="acts end"><button class="btn txt" id="stNo">Batal</button><button class="btn" id="stOk">Pakai foto</button></div>`);
+    const cv = $('stCv'), x = cv.getContext('2d'), sc = Math.min(1, 700 / Math.max(im.width, im.height));
+    cv.width = im.width * sc; cv.height = im.height * sc;
+    const val = () => ({   // kolom yang dikosongkan kembali ke data asli
+      tgl: $('stTgl').value || auto.tgl, jam: $('stJam').value || auto.jam,
+      tempat: full ? $('stTmp').value.trim() : '', alamat: full ? $('stAl').value.trim() : ''
+    });
+    const draw = () => { x.drawImage(im, 0, 0, cv.width, cv.height); drawStamp(x, cv.width, cv.height, stampRows(val(), auto, pos, full)); };
+    draw();
+    const box = cv.parentElement;
+    box.oninput = draw;
+    box.onclick = e => { const q = e.target.closest('[data-t]'); if (q) { $('stTmp').value = q.dataset.t; draw(); } };
+    sheetDone = () => res(null);
+    $('stNo').onclick = closeSheet;
+    $('stOk').onclick = () => { const out = cv.toDataURL('image/jpeg', .72); sheetDone = null; closeSheet(); res(out); };
+  });
 }
 async function compress(file, cb) {
-  const mode = stampMode(), stamp = mode !== 'off', when = new Date(file.lastModified || Date.now());
+  const mode = stampMode(), stamp = mode !== 'off', full = mode === 'full', when = new Date(file.lastModified || Date.now());
   const recent = Math.abs(Date.now() - when.getTime()) < 10 * 60000;   // koordinat hanya dipakai untuk foto yang baru diambil
-  let pos = null, addr = '';
+  let pos = null, place = { n: '', a: '' };
   if (stamp) {
     snack('Memproses foto…');
-    if (recent) { pos = await getPos(); if (pos && mode === 'full') { snack('Mencari alamat…'); addr = await addrOf(pos.latitude, pos.longitude); } }
+    if (recent) { pos = await getPos(); if (pos && full) { snack('Mencari alamat…'); place = await placeOf(pos.latitude, pos.longitude); } }
   }
   const fr = new FileReader();
   fr.onload = () => {
     const im = new Image();
-    im.onload = () => {
+    im.onload = async () => {
+      if (stamp) {
+        $('snack').classList.remove('show');
+        const out = await stampSheet(im, { tgl: isoOf(when), jam: hmOf(when), tempat: place.n, alamat: place.a }, pos, full);
+        if (out) cb(out);
+        return;
+      }
       const r = Math.min(1, 700 / Math.max(im.width, im.height)), c = document.createElement('canvas');
       c.width = im.width * r; c.height = im.height * r;
-      const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
-      if (stamp) {
-        let t = `${pad(when.getDate())}/${pad(when.getMonth() + 1)}/${when.getFullYear()} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
-        if (pos) t += ` · ${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}`;
-        drawStamp(x, c.width, c.height, t, addr); $('snack').classList.remove('show');
-      }
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
       cb(c.toDataURL('image/jpeg', .72));
     };
     im.src = fr.result;
@@ -650,7 +705,9 @@ $('lap').addEventListener('input', e => { if (e.target.classList.contains('lt'))
 $('lap').addEventListener('change', e => {
   if (e.target.classList.contains('lf') && e.target.files[0]) {
     const i = e.target.dataset.i;
-    compress(e.target.files[0], d => { S.lap[i].img = d; S.lap[i].dirty = true; saveDraft(); renderLap(); });
+    const item = S.lap[i], file = e.target.files[0];
+    e.target.value = '';   // supaya foto yang sama bisa dipilih lagi setelah batal
+    compress(file, d => { item.img = d; item.dirty = true; saveDraft(); renderLap(); });
   }
 });
 $('lap').addEventListener('click', e => {
