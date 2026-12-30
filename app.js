@@ -648,11 +648,12 @@ function stampRows(v, auto, place, pos) {
   ];
 }
 /* lembar cek watermark: pratinjau + edit tanggal dan jam; tempat dan alamat otomatis dari GPS. Hasil null = batal */
-function stampSheet(im, auto, place, pos, full) {
+function stampSheet(im, auto, place, pos, full, saran) {
   return new Promise(res => {
     openSheet(`<h3>Cek watermark</h3><div class="stbody"><canvas id="stCv" class="stcv"></canvas>
       <div class="two"><div class="fld fix"><input id="stTgl" type="date" value="${auto.tgl}"><label for="stTgl">Tanggal</label></div>
       <div class="fld fix"><input id="stJam" type="time" value="${auto.jam}"><label for="stJam">Jam</label></div></div>
+      ${saran ? `<div class="qfs"><button type="button" class="qf" id="stSaran">${ic('hist')}<span>${saran.lbl} ${saran.jam}</span></button></div>` : ''}
       ${full && !place.a ? '<p class="hint">Alamat tidak tersedia. Aktifkan GPS dan internet, lalu ambil foto baru.</p>' : ''}
       <p class="hint">Perubahan tanggal atau jam akan diberi keterangan "diubah manual" di foto.</p></div>
       <div class="acts end"><button class="btn txt" id="stNo">Batal</button><button class="btn" id="stOk">Pakai foto</button></div>`);
@@ -663,12 +664,13 @@ function stampSheet(im, auto, place, pos, full) {
     draw();
     const box = cv.parentElement;
     box.oninput = draw;
+    if (saran) $('stSaran').onclick = () => { $('stJam').value = saran.jam; draw(); };
     sheetDone = () => res(null);
     $('stNo').onclick = closeSheet;
     $('stOk').onclick = () => { const out = cv.toDataURL('image/jpeg', .72); sheetDone = null; closeSheet(); res(out); };
   });
 }
-async function compress(file, cb) {
+async function compress(file, cb, saran) {
   const mode = stampMode(), stamp = mode !== 'off', full = mode === 'full', when = new Date(file.lastModified || Date.now());
   const recent = Math.abs(Date.now() - when.getTime()) < 10 * 60000;   // koordinat hanya dipakai untuk foto yang baru diambil
   let pos = null, place = { n: '', a: '' };
@@ -682,7 +684,7 @@ async function compress(file, cb) {
     im.onload = async () => {
       if (stamp) {
         $('snack').classList.remove('show');
-        const out = await stampSheet(im, { tgl: isoOf(when), jam: hmOf(when) }, place, pos, full);
+        const out = await stampSheet(im, { tgl: isoOf(when), jam: hmOf(when) }, place, pos, full, saran);
         if (out) cb(out);
         return;
       }
@@ -707,7 +709,8 @@ $('lap').addEventListener('change', e => {
     const i = e.target.dataset.i;
     const item = S.lap[i], file = e.target.files[0];
     e.target.value = '';   // supaya foto yang sama bisa dipilih lagi setelah batal
-    compress(file, d => { item.img = d; item.dirty = true; saveDraft(); renderLap(); });
+    const jam = +i === 0 ? tt(S.j1) : +i === 2 ? tt(S.j2) : '';   // kegiatan 1 = jam mulai, kegiatan 3 = jam selesai
+    compress(file, d => { item.img = d; item.dirty = true; saveDraft(); renderLap(); }, jam ? { jam, lbl: +i === 0 ? 'Jam mulai' : 'Jam selesai' } : null);
   }
 });
 $('lap').addEventListener('click', e => {
@@ -903,19 +906,28 @@ function mcDraw() {
   const [y, m] = MC.ym.split('-').map(Number), n = new Date(y, m, 0).getDate(), off = (new Date(y, m - 1, 1).getDay() + 6) % 7, have = new Set(L.map(r => r.tanggal)), td = isoToday();
   let h = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => `<b>${d}</b>`).join('') + '<i></i>'.repeat(off);
   for (let d = 1; d <= n; d++) { const k = `${y}-${pad(m)}-${pad(d)}`; h += `<button type="button" data-d="${k}" class="${MC.dates.has(k) ? 'on ' : ''}${have.has(k) ? 'has ' : ''}${k === td ? 'td' : ''}"${have.has(k) ? ' disabled' : ''}>${d}</button>`; }
-  $('mcCal').innerHTML = h; $('mcMon').textContent = BLN[m - 1] + ' ' + y;
+  $('mcCal').innerHTML = h; mcTimes(); $('mcMon').textContent = BLN[m - 1] + ' ' + y;
   $('mcOk').textContent = MC.dates.size ? `Buat ${MC.dates.size} surat` : 'Buat surat'; $('mcOk').disabled = !MC.dates.size;
+}
+/* jam tiap tanggal: ikut jam di atas, kecuali yang diubah sendiri */
+const mcJam = k => MC.jam[k] || [$('mcJ1').value, $('mcJ2').value];
+function mcTimes() {
+  $('mcList').innerHTML = MC.dates.size ? '<p class="hint">Jam tiap tanggal (ubah kalau berbeda)</p>' + [...MC.dates].sort().map(k => {
+    const d = parseIso(k), [a, b] = mcJam(k);
+    return `<div class="mcr" data-k="${k}"><b>${HARI[d.getDay()]}, ${d.getDate()} ${BLNS[d.getMonth()]}</b><input type="time" value="${esc(a)}" aria-label="Mulai"><input type="time" value="${esc(b)}" aria-label="Selesai"></div>`;
+  }).join('') : '';
 }
 function multiSheet(srcId) {
   if (!srcId) return snack('Belum ada surat untuk disalin');
   const r0 = L.find(r => r.id === srcId) || L[0];
-  MC = { src: r0.id, ym: R.m || isoToday().slice(0, 7), dates: new Set() };
+  MC = { src: r0.id, ym: R.m || isoToday().slice(0, 7), dates: new Set(), jam: {} };
   openSheet(`<h3>Buat beberapa tanggal</h3><p class="mut">Isi dan tanda tangan disalin dari surat sumber. Foto diisi belakangan. Tanggal yang sudah ada suratnya dicoret.</p>
     <div class="bkbody"><div class="fld fix"><select id="mcSrc">${L.slice(0, 30).map(r => `<option value="${esc(r.id)}"${r.id === r0.id ? ' selected' : ''}>${esc(fmtTgl(r.tanggal))} · ${esc(locs(r.lokasi)[0] || 'Tanpa lokasi')}</option>`).join('')}</select><label for="mcSrc">Salin dari</label></div>
     <div class="pager" style="margin:12px 0 4px"><button class="ib" id="mcPrev" aria-label="Bulan sebelumnya">${ic('back')}</button><b id="mcMon"></b><button class="ib" id="mcNext" aria-label="Bulan berikutnya">${ic('chev')}</button></div>
     <div class="cal" id="mcCal"></div>
     <div class="acts" style="margin:0 0 6px"><button class="chip" id="mcWd">Senin sampai Jumat</button><button class="chip" id="mcClr">Kosongkan</button></div>
-    <div class="two"><div class="fld fix"><input id="mcJ1" type="time" placeholder=" " value="${esc(tt(r0.jam_mulai))}"><label for="mcJ1">Mulai</label></div><div class="fld fix"><input id="mcJ2" type="time" placeholder=" " value="${esc(tt(r0.jam_selesai))}"><label for="mcJ2">Selesai</label></div></div></div>
+    <div class="two"><div class="fld fix"><input id="mcJ1" type="time" placeholder=" " value="${esc(tt(r0.jam_mulai))}"><label for="mcJ1">Mulai</label></div><div class="fld fix"><input id="mcJ2" type="time" placeholder=" " value="${esc(tt(r0.jam_selesai))}"><label for="mcJ2">Selesai</label></div></div>
+    <div id="mcList"></div></div>
     <div class="acts end"><button class="btn txt" id="mcNo">Batal</button><button class="btn" id="mcOk">Buat surat</button></div>`);
   mcDraw();
   const mon = d => { const [y, m] = MC.ym.split('-').map(Number), x = new Date(y, m - 1 + d, 1); MC.ym = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; mcDraw(); };
@@ -926,17 +938,27 @@ function multiSheet(srcId) {
     for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) { const w = new Date(y, m - 1, d).getDay(), k = `${y}-${pad(m)}-${pad(d)}`; if (w >= 1 && w <= 5 && !have.has(k)) MC.dates.add(k); }
     mcDraw();
   };
-  $('mcClr').onclick = () => { MC.dates.clear(); mcDraw(); };
-  $('mcSrc').onchange = () => { MC.src = $('mcSrc').value; const r = L.find(x => x.id === MC.src); if (r) { $('mcJ1').value = tt(r.jam_mulai); $('mcJ2').value = tt(r.jam_selesai); } };
+  $('mcClr').onclick = () => { MC.dates.clear(); MC.jam = {}; mcDraw(); };
+  $('mcList').oninput = e => { const row = e.target.closest('.mcr'); if (row) MC.jam[row.dataset.k] = [...row.querySelectorAll('input')].map(x => x.value); };
+  $('mcJ1').oninput = $('mcJ2').oninput = mcTimes;
+  $('mcSrc').onchange = () => { MC.src = $('mcSrc').value; const r = L.find(x => x.id === MC.src); if (r) { $('mcJ1').value = tt(r.jam_mulai); $('mcJ2').value = tt(r.jam_selesai); mcTimes(); } };
   $('mcNo').onclick = closeSheet;
   $('mcOk').onclick = async () => {
-    const dates = [...MC.dates].sort(), j1 = $('mcJ1').value, j2 = $('mcJ2').value;
+    const dates = [...MC.dates].sort();
     if (!dates.length) return; if (dates.length > 31) return snack('Maksimal 31 tanggal');
+    const grup = {};   // server menerima satu jam per permintaan, jadi tanggal dikelompokkan per jam
+    dates.forEach(d => { const k = mcJam(d).join('|'); (grup[k] = grup[k] || []).push(d); });
+    const src = MC.src; let n = 0;
     closeSheet(); prepShow(`Membuat ${dates.length} surat…`, 'Menyalin isi dan tanda tangan', true);
     try {
-      const r = await api('clone', { id: MC.src, dates, j1, j2 }); prepHide(); await loadList(true); goHome();
-      snack(r.ids.length + ' surat dibuat. Lengkapi fotonya di tiap tanggal.');
-    } catch (e) { prepHide(); snack('Gagal: ' + e.message); }
+      for (const k of Object.keys(grup)) {
+        const [j1, j2] = k.split('|');
+        n += (await api('clone', { id: src, dates: grup[k], j1, j2 })).ids.length;
+        prepShow(`Membuat surat ${n} dari ${dates.length}…`, 'Menyalin isi dan tanda tangan', true);
+      }
+      prepHide(); await loadList(true); goHome();
+      snack(n + ' surat dibuat. Lengkapi fotonya di tiap tanggal.');
+    } catch (e) { prepHide(); loadList(true); snack(`Gagal: ${e.message}${n ? `. ${n} surat sudah dibuat` : ''}`); }
   };
 }
 
