@@ -585,7 +585,7 @@ $('stampSeg').addEventListener('click', e => {
   ls.set('st_stamp2', b.dataset.m); renderStampSeg();
   snack(b.dataset.m === 'off' ? 'Foto tidak diberi stempel (cocok untuk foto yang sudah ber-watermark)' : b.dataset.m === 'time' ? 'Foto diberi stempel tanggal dan jam' : 'Foto diberi stempel waktu dan alamat lengkap');
 });
-const geoCache = ls.get('st_geo2', {});
+const geoCache = ls.get('st_geo3', {});
 /* koordinat -> { n: nama tempat, a: alamat lengkap } (OpenStreetMap Nominatim) */
 async function placeOf(lat, lon) {
   const k = lat.toFixed(4) + ',' + lon.toFixed(4); if (geoCache[k]) return geoCache[k];
@@ -594,17 +594,18 @@ async function placeOf(lat, lon) {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=id&lat=${lat}&lon=${lon}`, { signal: ac.signal });
     clearTimeout(tm);
     const p = fmtPlace(await r.json());
-    if (p.a) { geoCache[k] = p; const ks = Object.keys(geoCache); while (ks.length > 40) delete geoCache[ks.shift()]; ls.set('st_geo2', geoCache); }
+    if (p.a) { geoCache[k] = p; const ks = Object.keys(geoCache); while (ks.length > 40) delete geoCache[ks.shift()]; ls.set('st_geo3', geoCache); }
     return p;
   } catch (e) { return { n: '', a: '' }; }
 }
 function fmtPlace(j) {
   const d = (j && j.address) || {};
-  const n = String((j && j.name) || d.amenity || d.shop || d.office || d.building || '').trim();
   const jalan = [d.road || d.pedestrian || d.footway, d.house_number && 'No. ' + d.house_number].filter(Boolean).join(' ');
-  const parts = [jalan, d.neighbourhood || d.hamlet, d.village || d.suburb, d.city_district || d.district || d.municipality, d.city || d.town || d.county, d.state, d.postcode];
-  const a = [...new Set(parts.filter(x => x && x !== n))].join(', ') || String((j && j.display_name) || '').replace(/,\s*Indonesia$/i, '');
-  return { n: n === (d.road || '') ? '' : n, a };
+  // nama: tempat/gedung terdaftar; kalau tidak ada, pakai jalan atau nama daerahnya
+  const n = String((j && j.name) || d.amenity || d.shop || d.office || d.building || jalan || d.neighbourhood || d.hamlet || d.village || d.suburb || '').trim();
+  const parts = [jalan, d.neighbourhood || d.hamlet, d.village || d.suburb, d.city_district || d.district || d.municipality, d.county, d.city || d.town, d.state, d.postcode, d.country];
+  const a = [...new Set(parts.filter(Boolean))].join(', ') || String((j && j.display_name) || '');
+  return { n, a };
 }
 function wrapLines(x, text, maxW, maxLines) {
   const lines = []; let cur = '';
@@ -616,14 +617,15 @@ function wrapLines(x, text, maxW, maxLines) {
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '…'); }
   return lines;
 }
-function drawStamp(x, w, h, rows) {   // rows: [{ t: teks, b: tebal, m: maks baris }]
-  const fs = Math.max(11, Math.round(w * 0.03)), pd = Math.round(fs * .6), lh = Math.round(fs * 1.32);
-  const font = b => `${b ? 800 : 500} ${fs}px Arial`, lines = [];
-  rows.filter(r => r.t).forEach(r => { x.font = font(r.b); wrapLines(x, r.t, w - 2 * pd, r.m || 1).forEach(t => lines.push({ t, b: r.b })); });
-  const bar = lines.length * lh + pd * 2 - (lh - fs);
+function drawStamp(x, w, h, rows) {   // rows: [{ t: teks, b: tebal, s: skala huruf, m: maks baris }]
+  const fs = Math.max(11, Math.round(w * 0.03)), pd = Math.round(fs * .6), lines = [];
+  const font = r => `${r.b ? 800 : 500} ${Math.round(fs * (r.s || 1))}px Arial`;
+  rows.filter(r => r.t).forEach(r => { x.font = font(r); wrapLines(x, r.t, w - 2 * pd, r.m || 1).forEach(t => lines.push({ t, f: x.font, lh: Math.round(fs * (r.s || 1) * 1.32) })); });
+  const bar = lines.reduce((n, l) => n + l.lh, 0) + pd * 2 - Math.round(fs * .32);
   x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, h - bar, w, bar);
   x.fillStyle = '#fff'; x.textBaseline = 'top';
-  lines.forEach((l, i) => { x.font = font(l.b); x.fillText(l.t, pd, h - bar + pd + i * lh, w - 2 * pd); });
+  let y = h - bar + pd;
+  lines.forEach(l => { x.font = l.f; x.fillText(l.t, pd, y, w - 2 * pd); y += l.lh; });
 }
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hmOf = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -631,9 +633,9 @@ const hmOf = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 function stampRows(v, auto, place, pos) {
   const edit = v.tgl !== auto.tgl || v.jam !== auto.jam;
   return [
-    { t: `${fmtTgl(v.tgl)} · ${v.jam}`, b: true, m: 2 },
+    { t: `${fmtTgl(v.tgl)} · ${v.jam}`, b: true, s: 1.25, m: 2 },
     { t: place.n, b: true, m: 2 },
-    { t: place.a, m: 3 },
+    { t: place.a, m: 5 },
     { t: pos ? `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}` : '' },
     { t: edit ? '* waktu diubah manual' : '' }
   ];
