@@ -1,6 +1,7 @@
 'use strict';
 /* ============ konfigurasi ============ */
-const API_URL = '';   // opsional: tempel URL Web App (.../exec) di sini agar tidak perlu diisi di HP
+const API_URL = String(window.API_URL || '').trim();   // diatur di config.js
+const ADMIN_WA = String(window.ADMIN_WA || '').replace(/\D/g, '');
 
 /* ============ util ============ */
 const $ = id => document.getElementById(id);
@@ -266,13 +267,19 @@ function serverSheet() {
   };
 }
 function forgotSheet() {
-  openSheet(`<h3>Lupa kata sandi</h3><p class="mut">Minta <b>kode reset</b> ke admin lewat WhatsApp. Admin membuatnya dari menu <b>Setoran</b> di spreadsheet. Kodenya berlaku sebentar dan hanya sekali pakai.</p>
+  openSheet(`<h3>Lupa kata sandi</h3><p class="mut">1. Minta kode ke admin. 2. Isi kode dan kata sandi baru.</p>
+    <button class="btn tonal wide" id="fgWa">Minta kode lewat WhatsApp</button>
     <div class="fld"><input id="fgUser" placeholder=" " value="${esc($('lgUser').value.trim())}" autocapitalize="none" spellcheck="false"><label for="fgUser">Username</label></div>
     <div class="fld"><input id="fgKode" placeholder=" " autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.12em"><label for="fgKode">Kode reset</label></div>
     <div class="fld"><input id="fgNew" type="password" placeholder=" " autocomplete="new-password"><label for="fgNew">Kata sandi baru (min. 6 karakter)</label></div>
     <p id="fgErr" class="err" role="alert"></p>
     <div class="acts end"><button class="btn txt" id="fgNo">Batal</button><button class="btn" id="fgOk">Ganti kata sandi</button></div>`);
   $('fgNo').onclick = closeSheet;
+  $('fgWa').onclick = () => {
+    const un = $('fgUser').value.trim();
+    if (!un) { $('fgErr').textContent = 'Isi username dulu'; return; }
+    window.open(`https://wa.me/${ADMIN_WA}?text=${encodeURIComponent('Halo admin, saya lupa kata sandi. Mohon kode reset untuk username: ' + un)}`, '_blank', 'noopener');
+  };
   $('fgOk').onclick = async () => {
     const un = $('fgUser').value.trim(), kd = $('fgKode').value.trim(), nw = $('fgNew').value, b = $('fgOk');
     if (!un || !kd || !nw) { $('fgErr').textContent = 'Isi username, kode, dan kata sandi baru'; return; }
@@ -282,7 +289,7 @@ function forgotSheet() {
   };
 }
 $('lgForgot').onclick = () => { if (!cfg.url) { $('lgErr').textContent = 'Atur alamat server dulu (tombol di bawah)'; return; } forgotSheet(); };
-$('srvLink').onclick = serverSheet;
+$('srvLink').onclick = serverSheet; $('srvLink').hidden = !!API_URL;
 
 /* ============ daftar surat ============ */
 async function loadList(quiet) {
@@ -1036,11 +1043,11 @@ function downloadCsv() {
 function renderAkun() {
   const u = ses.user;
   $('tab_akun').innerHTML = `<div class="me"><div class="av">${esc((u.nama || '?').trim().charAt(0).toUpperCase())}</div><div><b>${esc(u.nama)}</b><span>@${esc(u.username)}${u.jabatan ? ' · ' + esc(u.jabatan) : ''}</span></div></div>
-  <div style="margin-top:10px"><button class="row-item" id="akTheme">${ic('eye')}Tampilan<span class="rt">${THEME_LBL[themeNow()]}</span></button><button class="row-item" id="akStamp">${ic('camera')}Stempel foto<span class="rt">${STAMP_LBL[stampMode()]}</span></button><button class="row-item" id="akPass">${ic('key')}Ganti kata sandi</button><button class="row-item" id="akSrv">${ic('link')}Alamat server</button><button class="row-item dng" id="akOut">${ic('out')}Keluar</button></div>
+  <div style="margin-top:10px"><button class="row-item" id="akTheme">${ic('eye')}Tampilan<span class="rt">${THEME_LBL[themeNow()]}</span></button><button class="row-item" id="akStamp">${ic('camera')}Stempel foto<span class="rt">${STAMP_LBL[stampMode()]}</span></button><button class="row-item" id="akPass">${ic('key')}Ganti kata sandi</button>${API_URL ? '' : `<button class="row-item" id="akSrv">${ic('link')}Alamat server</button>`}<button class="row-item dng" id="akOut">${ic('out')}Keluar</button></div>
   <p class="note">Surat, foto, dan rekap hanya bisa dilihat dan diubah oleh akun ini.</p>`;
   $('akTheme').onclick = () => { const o = ['', 'light', 'dark'], m = o[(o.indexOf(themeNow()) + 1) % 3]; ls.set('st_theme', m); applyTheme(); renderAkun(); snack('Tampilan: ' + THEME_LBL[m]); };
   $('akStamp').onclick = () => { const o = ['off', 'time', 'full'], m = o[(o.indexOf(stampMode()) + 1) % 3]; ls.set('st_stamp2', m); renderAkun(); snack('Stempel foto: ' + STAMP_LBL[m]); };
-  $('akSrv').onclick = serverSheet;
+  if ($('akSrv')) $('akSrv').onclick = serverSheet;
   $('akOut').onclick = async () => { if (await confirmSheet('Keluar dari akun?', 'Draf yang belum disimpan tetap aman di HP ini.', 'Keluar')) logout(); };
   $('akPass').onclick = () => {
     openSheet(`<h3>Ganti kata sandi</h3>

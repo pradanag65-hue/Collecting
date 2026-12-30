@@ -107,6 +107,7 @@ button:active{transform:scale(.96)}
   <p class="foot">Halaman ini mengecek sendiri tiap 30 detik. Kalau sudah beres, kamu dibawa balik otomatis. <a href="/?admin=1" style="color:inherit">Admin</a></p>
 </div>
 
+<script src="config.js"></script>
 <script>
 const ESTIMASI = '';   // isi kalau mau, contoh: 'Perkiraan kembali jam 15.00 WIB'
 const JOKES = [
@@ -144,7 +145,7 @@ $('kl').onclick = honk; $('bus').onclick = honk;
 $('rl').onclick = () => { location.href = '/'; };
 
 /* status dari spreadsheet (kalau aplikasi sudah pernah dipakai di perangkat ini) */
-function apiUrl() { try { return (JSON.parse(localStorage.getItem('st_cfg') || '{}')).url || ''; } catch (e) { return ''; } }
+function apiUrl() { if (window.API_URL) return window.API_URL; try { return (JSON.parse(localStorage.getItem('st_cfg') || '{}')).url || ''; } catch (e) { return ''; } }
 async function status() {
   const u = apiUrl(); if (!u) return null;
   try { return await (await fetch(u, { method: 'POST', body: JSON.stringify({ action: 'status' }) })).json(); } catch (e) { return null; }
