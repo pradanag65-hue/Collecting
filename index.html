@@ -17,6 +17,9 @@
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+<symbol id="i-img" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 17l5-5 4 4 3-3 4 4M15.5 9.5h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></symbol>
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -43,6 +46,17 @@
 <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
 </defs></svg>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="art-tugu" viewBox="0 0 60 170"><path fill="#2b3f9e" d="M29 0h2l1 16h-4zM24 16h12v6H24zM26 22h8l3 62H23zM20 84h20v7H20zM23 91h14l2 40H21zM15 131h30v8H15zM19 139h22v20H19zM8 159h44v11H8z"/><path fill="#5a74d8" d="M27 30h6v9h-6zM26 100h8v18a4 4 0 0 0-8 0zM26 145h8v14h-8z"/></symbol>
+<symbol id="art-jogja" viewBox="0 0 360 200">
+<path fill="#131f5e" d="M0 150q50-50 100-22t90-6q50-38 100-4t70 6v76H0z"/>
+<use href="#art-tugu" x="268" y="8" width="62" height="176"/>
+<path fill="#101a4f" d="M0 176q90-24 180-6t180-4v34H0z"/>
+<g><path fill="#3550c4" d="M34 84q2-14 18-16l150-14q22 0 30 14l12 30q4 10 4 22v38q0 9-10 10l-190 8q-14 0-14-14z"/>
+<path fill="#0c1440" d="M46 84l48-5v36l-48 2zM100 78l48-5v40l-48 2zM154 72l40-4q4 0 4 4v39l-44 2zM204 68q16-2 22 9l12 33-34 1z"/>
+<path fill="#4967e0" d="M34 130l214-8v12l-214 9z"/><path fill="#dfe6ff" d="M222 148h18v7h-18z"/>
+<g fill="#080d2c" stroke="#5a74d8" stroke-width="5"><circle cx="76" cy="172" r="17"/><circle cx="196" cy="167" r="17"/></g></g></symbol>
+</defs></svg>
 <div id="snack" role="status"></div>
 <div id="ptr" aria-hidden="true"><svg class="ic"><use href="#i-ref"/></svg></div>
 <div id="scrim" hidden></div>
@@ -80,13 +94,13 @@
 <!-- BERANDA -->
 <section id="s_home" class="screen" hidden>
   <header class="hbar">
-    <div><p id="hHi" class="hi"></p><h1 id="hTitle">Surat saya</h1></div>
-    <div class="hacts"><button class="ib" id="selBtn" aria-label="Pilih surat untuk dicetak"><svg class="ic"><use href="#i-checks"/></svg></button><button class="ib" id="refBtn" aria-label="Muat ulang"><svg class="ic"><use href="#i-ref"/></svg></button></div>
+    <div class="htit"><p id="hHi" class="hi"></p><h1 id="hTitle">Surat saya</h1><p id="hSub" class="hsub"></p></div>
+    <div class="hacts"><button class="ib" id="selBtn" aria-label="Batal memilih" hidden><svg class="ic"><use href="#i-x"/></svg></button><button class="ib" id="filBtn" aria-label="Filter"><svg class="ic"><use href="#i-sliders"/></svg></button><button class="ib sq" id="calBtn" aria-label="Pilih bulan" hidden><svg class="ic"><use href="#i-cal"/></svg></button><button class="ib" id="refBtn" aria-label="Muat ulang"><svg class="ic"><use href="#i-ref"/></svg></button></div>
   </header>
   <div id="tab_surat" class="body"><div id="draftBox"></div><div id="qBox"></div>
     <div class="srch" id="srchBox" hidden><svg class="ic"><use href="#i-search"/></svg><input id="fq" type="search" placeholder="Cari lokasi, tanggal, atau hari" autocomplete="off"></div>
     <div id="docFilter" class="fchips"></div>
-    <div id="dateRow" class="drow" hidden><div class="fld fix"><input id="fFrom" type="date" placeholder=" "><label for="fFrom">Dari</label></div><div class="fld fix"><input id="fTo" type="date" placeholder=" "><label for="fTo">Sampai</label></div><button class="chip" id="fReset">Reset</button></div>
+    <div id="dateRow" class="drow" hidden><div class="fld fix"><input id="fFrom" type="date" placeholder=" "><label for="fFrom">Dari</label></div><div class="fld fix"><input id="fTo" type="date" placeholder=" "><label for="fTo">Sampai</label></div><button class="chip" id="fReset">Reset</button><button class="chip" id="fPick"><svg class="ic"><use href="#i-checks"/></svg>Pilih surat</button></div>
     <div id="list"></div></div>
   <div id="tab_rekap" class="body" hidden></div>
   <div id="tab_akun" class="body" hidden></div>

@@ -1,6 +1,7 @@
 'use strict';
 /* ============ konfigurasi ============ */
 const API_URL = String(window.API_URL || '').trim();   // diatur di config.js
+const APP_NAMA = String(window.APP_NAMA || 'Aplikasi Absensi TransJogja');
 const ADMIN_WA = String(window.ADMIN_WA || '').replace(/\D/g, '');
 
 /* ============ util ============ */
@@ -13,7 +14,7 @@ const ls = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 const THEME_LBL = { '': 'Otomatis', light: 'Terang', dark: 'Gelap' };
-const themeNow = () => ls.get('st_theme', '');
+const themeNow = () => ls.get('st_theme', 'dark');
 function applyTheme() {
   const t = themeNow(); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === 'dark' ? '#222c78' : '#1b2a6b';
@@ -210,13 +211,18 @@ function setTab(t) {
 ['surat', 'rekap', 'akun'].forEach(t => $('n_' + t).onclick = () => setTab(t));
 function greet() {
   const h = new Date().getHours();
-  return (h < 4 ? 'Selamat malam' : h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam') + ', ' + String(ses.user.nama || '').split(' ')[0];
+  return h < 4 ? 'Selamat malam' : h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
 }
 function renderHead() {
-  $('selBtn').hidden = !(tab === 'surat' && (L.length || selMode));
-  $('selBtn').innerHTML = ic(selMode ? 'x' : 'checks');
-  $('hHi').textContent = selMode ? sel.size + ' dipilih' : greet();
-  $('hTitle').textContent = selMode ? 'Pilih surat' : { surat: 'Surat saya', rekap: 'Rekap', akun: 'Akun' }[tab];
+  const akun = tab === 'akun' && !selMode;
+  $('s_home').dataset.tab = tab;
+  $('selBtn').hidden = !selMode;
+  $('filBtn').hidden = !(tab === 'surat' && !selMode && L.length);
+  $('calBtn').hidden = tab !== 'rekap';
+  $('refBtn').hidden = tab === 'rekap' || selMode;
+  $('hHi').textContent = selMode ? sel.size + ' dipilih' : akun ? greet() + ',' : '';
+  $('hTitle').textContent = selMode ? 'Pilih surat' : { surat: 'Surat saya', rekap: 'Rekap', akun: String(ses.user.nama || '').split(' ')[0] }[tab];
+  $('hSub').textContent = selMode ? '' : { surat: 'Daftar surat yang telah Anda ajukan', rekap: 'Ringkasan aktivitas Anda', akun: '' }[tab];
   $('fab').hidden = tab !== 'surat' || selMode;
   $('selbar').hidden = !selMode;
   $('selN').textContent = sel.size + ' surat'; $('selPrint').disabled = !sel.size; $('selEdit').disabled = !sel.size; $('selShare').disabled = !sel.size;
@@ -341,7 +347,7 @@ function renderList() {
   let html = (fQ || fFrom || fTo || fDoc !== 'all') ? `<p class="mut" style="margin:0 4px 8px;font-size:13px">${V.length} dari ${L.length} surat</p>` : '', last = '';
   V.forEach(r => {
     const d = parseIso(r.tanggal), key = r.tanggal.slice(0, 7), lk = locs(r.lokasi), m = mins(r);
-    if (key !== last) { last = key; html += `<h4 class="grp">${d ? BLN[d.getMonth()] + ' ' + d.getFullYear() : 'Tanpa tanggal'}</h4>`; }
+    if (key !== last) { last = key; html += `<h4 class="grp">${ic('cal')}${d ? BLN[d.getMonth()] + ' ' + d.getFullYear() : 'Tanpa tanggal'}</h4>`; }
     html += `<div class="tix${selMode && sel.has(r.id) ? ' sel' : ''}" data-o="${esc(r.id)}" role="button" tabindex="0" style="--i:${Math.min(idx++, 10)}"><div class="stub"><b>${d ? pad(d.getDate()) : '--'}</b><small>${d ? HARI[d.getDay()] : ''}</small></div>
       <div class="main"><b>${esc(lk.join(' · ') || 'Tanpa lokasi')}</b><span>${esc(tt(r.jam_mulai) || '--:--')} – ${esc(tt(r.jam_selesai) || '--:--')}</span>
       <div class="tags"><span class="tag">${dur(m)}</span><span class="tag">${r.kegiatan} kegiatan</span>${docTag(r)}</div></div>
@@ -380,7 +386,14 @@ $('list').addEventListener('pointerdown', e => {
 $('list').addEventListener('pointermove', e => { if (Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) clearTimeout(lpT); });
 ['pointerup', 'pointercancel'].forEach(ev => $('list').addEventListener(ev, () => clearTimeout(lpT)));
 $('list').addEventListener('contextmenu', e => { if (e.target.closest('[data-o]')) e.preventDefault(); });
-$('selBtn').onclick = () => { selMode = !selMode; sel.clear(); renderList(); };
+$('selBtn').onclick = () => { selMode = false; sel.clear(); renderList(); };
+$('fPick').onclick = () => { selMode = true; sel.clear(); $('dateRow').hidden = true; renderList(); };
+$('filBtn').onclick = () => { $('dateRow').hidden = !$('dateRow').hidden; };
+$('calBtn').onclick = () => {
+  openSheet(`<h3>Pilih bulan</h3><div class="fld fix"><input id="rkM" type="month" value="${R.m}"><label for="rkM">Bulan</label></div><div class="acts end"><button class="btn txt" id="rkNo">Batal</button><button class="btn" id="rkOk">Tampilkan</button></div>`);
+  $('rkNo').onclick = closeSheet;
+  $('rkOk').onclick = () => { if ($('rkM').value) R.m = $('rkM').value; closeSheet(); renderRekap(); };
+};
 /* ---- ubah massal (semua atau beberapa tanggal yang dipilih) ---- */
 let BK = null;
 const SLOT = ['Mengetahui', 'Menyetujui', 'Pemberi Tugas', 'Dibuat oleh'];
@@ -1017,11 +1030,21 @@ function lokStats(rows) {
 }
 function renderRekap() {
   const rows = monthRows(), tot = rows.reduce((a, r) => a + mins(r), 0), keg = rows.reduce((a, r) => a + (+r.kegiatan || 0), 0), lk = lokStats(rows), mx = lk.length ? lk[0].c : 1;
-  $('tab_rekap').innerHTML = `<div class="pager"><button class="ib" data-m="-1" aria-label="Bulan sebelumnya"><span style="display:contents">${ic('back')}</span></button><b>${monthLabel()}</b><button class="ib" data-m="1" aria-label="Bulan berikutnya">${ic('chev')}</button></div>
-  <div class="stats"><div class="stat hl"><b>${rows.length}</b><span>Form</span></div><div class="stat"><b>${dur(tot)}</b><span>Total jam</span></div><div class="stat"><b>${keg}</b><span>Kegiatan</span></div></div>
-  ${rows.length && rows.every(r => r.foto !== undefined) ? `<p class="note" style="margin:10px 4px 0">${rows.filter(r => docSt(r) === 'ok').length} dari ${rows.length} surat sudah lengkap dokumentasinya${rows.some(r => docSt(r) !== 'ok') ? ' · <a href="#" id="rkMiss" style="color:var(--acc);font-weight:700">lihat yang belum</a>' : ''}</p>` : ''}
-  ${rows.length ? `<div class="panel"><h3>Lokasi terbanyak</h3>${lk.slice(0, 6).map(x => `<div class="lb"><span class="nm">${esc(x.n)}</span><span class="tr"><i style="width:${Math.max(6, x.c / mx * 100)}%"></i></span><em>${x.c}</em></div>`).join('') || '<p class="mut">Belum ada lokasi.</p>'}</div>
-  <div class="panel"><h3>Rincian</h3>${rows.map(r => { const d = parseIso(r.tanggal); return `<div class="rr" data-o="${esc(r.id)}"><div class="d"><b>${d ? pad(d.getDate()) : '--'}</b><small>${d ? HARI[d.getDay()] : ''}</small></div><div class="x"><span>${esc(locs(r.lokasi).join(' · ') || 'Tanpa lokasi')}</span><small>${esc(tt(r.jam_mulai) || '--:--')} – ${esc(tt(r.jam_selesai) || '--:--')} · ${r.kegiatan} kegiatan${docTxt(r)}</small></div><div class="r">${dur(mins(r))}</div></div>`; }).join('')}</div>
+  const stat = (cls, i, v, l) => `<div class="stat ${cls}">${ic(i)}<b>${v}</b><span>${l}</span></div>`;
+  const nOk = rows.filter(r => docSt(r) === 'ok').length;
+  const lengkap = rows.length && rows.every(r => r.foto !== undefined)
+    ? `<button type="button" class="okcard${nOk < rows.length ? ' warn' : ''}" id="rkMiss"><i>${ic(nOk < rows.length ? 'img' : 'check')}</i><span>${nOk} dari ${rows.length} surat<br>sudah lengkap</span>${ic('chev')}</button>` : '';
+  const item = r => {
+    const d = parseIso(r.tanggal), t = docSt(r), foto = t === 'ok' ? 'Foto lengkap' : t === 'part' ? `Foto ${r.foto}/${r.tot}` : t === 'no' ? 'Belum ada foto' : '';
+    return `<div class="rr act" data-o="${esc(r.id)}" role="button" tabindex="0"><div class="d"><b>${d ? pad(d.getDate()) : '--'}</b><small>${d ? HARI[d.getDay()] : ''}</small></div>
+      <div class="x"><span>${esc(locs(r.lokasi).join(' · ') || 'Tanpa lokasi')}</span><small>${esc(tt(r.jam_mulai) || '--:--')} – ${esc(tt(r.jam_selesai) || '--:--')} • ${r.kegiatan} kegiatan</small>${foto ? `<em class="${t}">${ic('img')}${foto}</em>` : ''}</div>
+      <div class="r">${ic('chev')}<b>${dur(mins(r))}</b></div></div>`;
+  };
+  $('tab_rekap').innerHTML = `<div class="pager"><button class="ib" data-m="-1" aria-label="Bulan sebelumnya">${ic('back')}</button><b>${monthLabel()}</b><button class="ib" data-m="1" aria-label="Bulan berikutnya">${ic('chev')}</button></div>
+  <div class="stats">${stat('s1', 'doc', rows.length, 'Form')}${stat('s2', 'clock', dur(tot), 'Total Jam')}${stat('s3', 'cal', keg, 'Kegiatan')}</div>
+  ${lengkap}
+  ${rows.length ? `<div class="rinci"><h3>${ic('chart')}Rincian Aktivitas</h3>${[...rows].reverse().map(item).join('')}</div>
+  <div class="panel"><h3>Lokasi terbanyak</h3>${lk.slice(0, 6).map(x => `<div class="lb"><span class="nm">${esc(x.n)}</span><span class="tr"><i style="width:${Math.max(6, x.c / mx * 100)}%"></i></span><em>${x.c}</em></div>`).join('') || '<p class="mut">Belum ada lokasi.</p>'}</div>
   <div class="acts"><button class="btn" id="rkPrint">${ic('print')}Cetak rekap</button><button class="btn tonal" id="rkCsv">${ic('down')}Unduh CSV</button></div>`
     : `<div class="empty"><b>Belum ada data</b>Tidak ada surat di bulan ${monthLabel()}.</div>`}`;
 }
@@ -1040,7 +1063,7 @@ $('tab_rekap').addEventListener('click', async e => {
   else if (o) { try { await openView(o.dataset.o); } catch (err) { snack(err.message); } }
   else if (e.target.closest('#rkPrint')) { buildRekapPrint(); doPrint('rekap'); }
   else if (e.target.closest('#rkCsv')) downloadCsv();
-  else if (e.target.closest('#rkMiss')) { e.preventDefault(); fDoc = 'miss'; setTab('surat'); }
+  else if (e.target.closest('#rkMiss')) { fDoc = $('rkMiss').classList.contains('warn') ? 'miss' : 'ok'; setTab('surat'); }
 });
 function buildRekapPrint() {
   const rows = monthRows(), tot = rows.reduce((a, r) => a + mins(r), 0), keg = rows.reduce((a, r) => a + (+r.kegiatan || 0), 0);
@@ -1064,9 +1087,12 @@ function downloadCsv() {
 /* ============ akun ============ */
 function renderAkun() {
   const u = ses.user;
-  $('tab_akun').innerHTML = `<div class="me"><div class="av">${esc((u.nama || '?').trim().charAt(0).toUpperCase())}</div><div><b>${esc(u.nama)}</b><span>@${esc(u.username)}${u.jabatan ? ' · ' + esc(u.jabatan) : ''}</span></div></div>
-  <div style="margin-top:10px"><button class="row-item" id="akTheme">${ic('eye')}Tampilan<span class="rt">${THEME_LBL[themeNow()]}</span></button><button class="row-item" id="akStamp">${ic('camera')}Stempel foto<span class="rt">${STAMP_LBL[stampMode()]}</span></button><button class="row-item" id="akPass">${ic('key')}Ganti kata sandi</button>${API_URL ? '' : `<button class="row-item" id="akSrv">${ic('link')}Alamat server</button>`}<button class="row-item dng" id="akOut">${ic('out')}Keluar</button></div>
-  <p class="note">Surat, foto, dan rekap hanya bisa dilihat dan diubah oleh akun ini.</p>`;
+  const row = (id, i, txt, extra, cls) => `<button class="row-item ${cls || ''}" id="${id}">${ic(i)}<span>${txt}</span>${extra ? `<span class="rv">${extra}</span>` : ''}${ic('chev')}</button>`;
+  $('tab_akun').innerHTML = `<button type="button" class="me" id="akMe"><span class="av">${esc((u.nama || '?').trim().charAt(0).toUpperCase())}</span><span class="who"><b>${esc(u.nama)}</b><small>@${esc(u.username)}${u.jabatan ? ' · ' + esc(u.jabatan) : ''}</small></span>${ic('chev')}</button>
+  <div class="menu">${row('akStamp', 'camera', 'Stempel Foto', STAMP_LBL[stampMode()])}${row('akHist', 'hist', 'Riwayat')}${row('akPass', 'key', 'Ganti kata sandi')}${row('akTheme', 'eye', 'Tampilan', THEME_LBL[themeNow()])}${API_URL ? '' : row('akSrv', 'link', 'Alamat server')}${row('akOut', 'out', 'Keluar', '', 'dng')}</div>
+  <div class="art"><svg aria-hidden="true"><use href="#art-jogja"/></svg><p>${esc(APP_NAMA)}<br>v1.0.0</p></div>`;
+  $('akMe').onclick = () => { openSheet(`<h3>${esc(u.nama)}</h3><p class="mut">Username: ${esc(u.username)}<br>Jabatan: ${esc(u.jabatan || '-')}</p><div class="acts end"><button class="btn" id="meOk">Tutup</button></div>`); $('meOk').onclick = closeSheet; };
+  $('akHist').onclick = () => { fDoc = 'all'; setTab('surat'); };
   $('akTheme').onclick = () => { const o = ['', 'light', 'dark'], m = o[(o.indexOf(themeNow()) + 1) % 3]; ls.set('st_theme', m); applyTheme(); renderAkun(); snack('Tampilan: ' + THEME_LBL[m]); };
   $('akStamp').onclick = () => { const o = ['off', 'time', 'full'], m = o[(o.indexOf(stampMode()) + 1) % 3]; ls.set('st_stamp2', m); renderAkun(); snack('Stempel foto: ' + STAMP_LBL[m]); };
   if ($('akSrv')) $('akSrv').onclick = serverSheet;
