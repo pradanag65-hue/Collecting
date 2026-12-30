@@ -1117,3 +1117,6 @@ document.addEventListener('keydown', e => {
   // belum login: kalau server sedang maintenance, langsung ke halaman bus mogok (?admin=1 untuk lewat)
   if (!ses && cfg.url && !/[?&]admin=1/.test(location.search)) api('status').then(r => { if (r.maintenance) location.replace('maintenance.html'); }).catch(() => {});
 })();
+/* link undangan: .../?kode=XXXX membuka halaman Daftar dengan kode terisi */
+const undangan = new URLSearchParams(location.search).get('kode');
+if (undangan && !ses) { setMode('up'); $('upKode').value = undangan; }
